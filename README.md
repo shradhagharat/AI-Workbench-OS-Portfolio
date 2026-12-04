@@ -17,6 +17,39 @@ AI Workbench OS is a local, single-user workspace for working with documents and
 
 ## Architecture and stack
 
+```mermaid
+flowchart LR
+    subgraph browser["Browser"]
+        subgraph frontend["React frontend"]
+            knowledge["Knowledge Hub"]
+            automation["Automation Hub"]
+            agent["Agent Hub"]
+            voice["Voice Hub"]
+            creator["Creator Hub"]
+            settings["Settings"]
+            client["Shared API client"]
+            knowledge --> client
+            automation --> client
+            agent --> client
+            voice --> client
+            creator --> client
+            settings --> client
+        end
+        speech["Web Speech APIs"]
+        voice <--> speech
+    end
+    subgraph local["Local servers on loopback"]
+        proxy["Vite same-origin /api proxy"]
+        api["FastAPI backend"]
+        storage[("SQLite with FTS5")]
+        proxy <--> api
+        api <--> storage
+    end
+    gemini["External Gemini API"]
+    client <--> proxy
+    api <-->|"Server-side HTTPS"| gemini
+```
+
 - **Frontend** uses React, TypeScript, Vite, Tailwind CSS, Lucide, and Motion. Vite forwards same-origin `/api` calls to FastAPI.
 - **Backend** uses Python, FastAPI, and Uvicorn. The backend makes Gemini requests and keeps the API key on the server.
 - **Storage and retrieval** use SQLite and FTS5. The database stores uploaded document contents, metadata, AI run history, drafts, and settings. FTS5 finds candidate passages, and the backend checks returned citations against those passages.
@@ -32,7 +65,13 @@ py -3.13 -m venv backend\.venv
 .\backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 ```
 
-Document storage works without credentials. To enable the AI features, copy `backend/.env.example` to `backend/.env`, then set `GEMINI_API_KEY` privately in the new file. Restart FastAPI after any change to the key. The default model is `gemini-3.1-flash-lite`. The Settings screen can test and save a different supported Gemini model ID.
+Document storage works without credentials. If `backend/.env` does not exist, create it from the template from the repository root.
+
+```powershell
+Copy-Item backend/.env.example backend/.env
+```
+
+To enable the AI features, set `GEMINI_API_KEY` privately in `backend/.env`. Restart FastAPI after any change to the key. The default model is `gemini-3.1-flash-lite`. The Settings screen can test and save a different supported Gemini model ID.
 
 Start FastAPI from the repository root in one PowerShell terminal.
 
@@ -47,7 +86,18 @@ Start Vite from the repository root in a second terminal.
 npm.cmd run dev -- --host 127.0.0.1 --strictPort
 ```
 
-Open [the local workbench](http://127.0.0.1:3000), then select **Settings → AI Provider → Test Connection**. A connection test sends a short prompt to Gemini and uses your project's quota. To run the production build locally, run `npm.cmd run build` and then `npm.cmd run preview -- --host 127.0.0.1 --port 4173 --strictPort` while FastAPI is running.
+Open [the local workbench](http://127.0.0.1:3000), then select **Settings → AI Provider → Test Connection**. A connection test sends a short prompt to Gemini and uses your project's quota.
+
+### Preview the production build
+
+Keep FastAPI running and use a separate terminal at the repository root.
+
+```powershell
+npm.cmd run build
+npm.cmd run preview -- --host 127.0.0.1 --port 4173 --strictPort
+```
+
+Open [the local preview](http://127.0.0.1:4173).
 
 ## Try the six hubs
 
@@ -60,7 +110,9 @@ Open [the local workbench](http://127.0.0.1:3000), then select **Settings → AI
 
 ## Verification
 
-The v1.0.0 portfolio snapshot passed 35 backend tests and 3 frontend tests, TypeScript checks, the production build, and `pip check`. The release-time npm audit reported zero vulnerabilities. A smoke test through Vite and FastAPI exercised all six hubs with synthetic data and stubbed Gemini responses, verified loopback-only listeners, and checked persistence across an API restart. The frontend unit tests cover transcript editing and recognition events.
+- **Original MVP manual verification** had 43/43 reported checks pass across the six hubs.
+- **Portfolio snapshot automated verification** passed all 38 tests (35 backend and 3 frontend), TypeScript checks, the production build, and `pip check`. The release-time npm audit reported zero vulnerabilities. The frontend tests cover transcript editing and recognition events.
+- **Portfolio snapshot smoke testing** exercised all six hubs through Vite and FastAPI with synthetic data and stubbed Gemini responses. It also verified loopback-only listeners and persistence across an API restart.
 
 Run the checks from the repository root.
 
